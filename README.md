@@ -19,6 +19,14 @@ Open http://localhost:8000 → UI, http://localhost:8000/docs → Swagger.
 
 Without key: mock mode still works (search real, summarize/cite mocked).
 
+## Tests
+
+```bash
+python -m pytest tests/ -q
+```
+
+Automated tests run fully offline — Gemini disabled (mock nodes), DuckDuckGo search replaced with canned results, and a throwaway SQLite DB per test (`tests/conftest.py`). They cover health, the mock research flow (summary/citations), input validation, history persistence/CRUD, and the SSE stream terminator.
+
 ## Endpoints
 
 - POST /api/research
