@@ -39,3 +39,36 @@ Automated tests run fully offline — Gemini disabled (mock nodes), DuckDuckGo s
 ## Storage
 
 SQLite at `data/history.db` — every question saved with summary, answer, citations, docs, timestamp.
+
+## Systems used
+
+- Python 3.11
+- FastAPI
+- Uvicorn
+- Pydantic / pydantic-settings
+- LangGraph
+- LangChain / langchain-core
+- Gemini chat model
+- DuckDuckGo (`ddgs`) web search
+- SQLite (aiosqlite)
+- SSE (sse-starlette)
+- HTML / CSS / JavaScript (minimal UI)
+- pytest / httpx
+
+Not used here: embeddings/vector DB (web-search summarisation, not vector RAG), MCP, Docker.
+
+## Run & test (short)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # add GOOGLE_API_KEY (mock mode works without)
+uvicorn app.main:app --reload --port 8000
+```
+
+```bash
+curl http://localhost:8000/api/health
+curl -X POST http://localhost:8000/api/research -H "Content-Type: application/json" \
+  -d '{"query":"What is LangGraph?"}'   # flow: search -> summarize -> cite
+python -m pytest tests/ -q
+```

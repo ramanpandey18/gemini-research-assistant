@@ -1,7 +1,5 @@
 """LangGraph nodes: Search -> Summarize -> Cite. File: app/agents/nodes.py:1"""
 
-from typing import Dict
-
 from ddgs import DDGS
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -79,9 +77,10 @@ def _ddg_search(query: str, max_results: int):
         return []
 
 
-def search_node(state: ResearchState) -> Dict:
+def search_node(state: ResearchState) -> dict:
     """Uses DDGS().text() to fetch documents. No API key required. Falls back to curated docs if offline."""
     query = state.get("query", "").strip()
+    print(f"[search] query={state.get('query')!r}")
     if not query:
         return {
             "documents": [
@@ -132,6 +131,7 @@ def search_node(state: ResearchState) -> Dict:
 
 # --- Summarizer Node: Gemini Flash ---
 async def summarizer_node(state: ResearchState) -> Dict:
+    print(f"[summarizer] docs={len(state.get('documents', []))}")
     query = state.get("query", "")
     documents = state.get("documents", [])
     docs_text = "\n\n".join(
@@ -167,11 +167,58 @@ async def summarizer_node(state: ResearchState) -> Dict:
         }
 
 
+# --- Fact-Check Node: does the summary match the documents? ---
+async def fact_check_node(state: ResearchState) -> Dict:
+    print(f"[fact_check] docs={len(state.get('documents', []))}")
+    summary = state.get("summary", "")
+    documents = state.get("documents", [])
+
+    # Simple check that works without any API key:
+    # how many source titles actually appear in the summary?
+    mentioned = [
+        d.get("title", "")
+        for d in documents
+        if d.get("title") and d.get("title") in summary
+    ]
+    mock_result = (
+        f"Mock fact-check (no GOOGLE_API_KEY set): "
+        f"{len(mentioned)}/{len(documents)} source title(s) found in the summary."
+    )
+
+    if not has_gemini_key():
+        return {"fact_check": mock_result}
+
+    try:
+        llm = ChatGoogleGenerativeAI(model=settings.gemini_model, max_retries=2)
+        docs_text = "\n\n".join(
+            [
+                f"[{i + 1}] {d.get('title')}: {d.get('content')}"
+                for i, d in enumerate(documents)
+            ]
+        )
+        system = SystemMessage(
+            content="You check facts. Compare the summary against the documents and say which points are supported and which are not. Be short."
+        )
+        human = HumanMessage(content=f"Summary:\n{summary}\n\nDocuments:\n{docs_text}")
+        resp = await llm.ainvoke([system, human])
+        return {"fact_check": _extract_llm_text(resp.content)}
+    except Exception as e:
+        return {
+            "fact_check": f"{mock_result} (Gemini fact-check failed: {str(e)[:200]})"
+        }
+
+
 # --- Citation Node: Gemini Flash ---
 async def citation_node(state: ResearchState) -> Dict:
+    print(f"[citer] summary_len={len(state.get('summary', ''))}")
     query = state.get("query", "")
     summary = state.get("summary", "")
     documents = state.get("documents", [])
+    # Use the fact_check node's result (previously computed but ignored):
+    # it is shown at the end of the final answer, so it reaches the user
+    # inside final_answer and is saved with it. No API/DB schema change needed.
+    fact_check = state.get("fact_check", "")
+    fact_note = f"\n\n**Fact-check:** {fact_check}" if fact_check else ""
 
     citations = [
         {"index": i + 1, "title": d.get("title", ""), "url": d.get("url", "")}
@@ -187,7 +234,7 @@ async def citation_node(state: ResearchState) -> Dict:
                 [f"[{c['index']}] {c['title']} - {c['url']}" for c in citations]
             )
         )
-        return {"citations": citations, "final_answer": mock_answer}
+        return {"citations": citations, "final_answer": mock_answer + fact_note}
 
     try:
         llm = ChatGoogleGenerativeAI(model=settings.gemini_model, max_retries=2)
@@ -205,7 +252,7 @@ async def citation_node(state: ResearchState) -> Dict:
         )
         resp = await llm.ainvoke([system, human])
         final = _extract_llm_text(resp.content)
-        return {"citations": citations, "final_answer": final}
+        return {"citations": citations, "final_answer": final + fact_note}
     except Exception as e:
         fallback = (
             f"### Answer (fallback due to Gemini error: {str(e)[:300]})\n\n{summary}\n\n### References\n"
@@ -213,4 +260,4 @@ async def citation_node(state: ResearchState) -> Dict:
                 [f"[{c['index']}] {c['title']} - {c['url']}" for c in citations]
             )
         )
-        return {"citations": citations, "final_answer": fallback}
+        return {"citations": citations, "final_answer": fallback + fact_note}

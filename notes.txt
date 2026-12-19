@@ -1,0 +1,1 @@
+curl -N "http://127.0.0.1:8010/api/research/stream?q=What+is+FastAPI" | grep -o '"fact_check": "[^"]*"'

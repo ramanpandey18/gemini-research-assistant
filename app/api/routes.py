@@ -24,7 +24,7 @@ async def health():
 async def research(req: ResearchRequest):
     query = req.query.strip()
     # Run LangGraph sequentially
-    initial_state = ResearchState(query=query, documents=[], summary="", citations=[], final_answer="")
+    initial_state = ResearchState(query=query, documents=[], summary="", fact_check="", citations=[], final_answer="")
     result = await graph.ainvoke(initial_state)
     documents = result.get("documents", [])
     summary = result.get("summary", "")
@@ -52,7 +52,7 @@ async def research_stream(q: str = Query(..., min_length=3, max_length=500)):
 
     async def gen():
         try:
-            initial_state = ResearchState(query=q, documents=[], summary="", citations=[], final_answer="")
+            initial_state = ResearchState(query=q, documents=[], summary="", fact_check="", citations=[], final_answer="")
             async for event in graph.astream(
                     initial_state,
                     stream_mode="values"):
