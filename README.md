@@ -1,3 +1,8 @@
+# AI model inventory
+
+- Chat, summarization, fact-checking, and citation generation: Google Gemini `gemini-3.5-flash-lite` by default (configurable with `GEMINI_MODEL`).
+- Embeddings, reranking, and separate tool-calling model: none; DuckDuckGo search is application code.
+
 # Gemini Research Assistant — (Sequential)
 
 **Stack:** LangGraph + FastAPI + Gemini (configurable via `GEMINI_MODEL`, default `gemini-3.5-flash-lite`) + DuckDuckGo (`ddgs`) + SQLite history + minimal UI
